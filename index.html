@@ -41,17 +41,18 @@ if(!window.supabase)return;
 const db=window.supabase.createClient('https://aypsguvpxjdclgoyogph.supabase.co','sb_publishable_l8UTOrV6H_gmYw-paeaDNA_GwP4uGjN');
 const redirectTo=location.origin+location.pathname;
 let session=null,recovery=false;
+function displayName(user){const m=user.user_metadata||{};return [m.full_name,m.name,m.display_name].find(v=>typeof v==='string'&&v.trim())||user.email?.split('@')[0]||'Account'}
 async function run(fn){try{const {error}=await fn();if(error)status(error.message)}catch(e){status(e.message||'Authentication failed')}}
 function bind(){if(location.hash!=='#account'||!$('googleLogin'))return;
 if(recovery){$('other').innerHTML='<div class="account auth-card"><h2>Reset password</h2><form id="resetAuth"><label>New password<input type="password" id="newAuthPassword" minlength="8" required autocomplete="new-password"></label><button class="primary">Update password</button></form><p id="authStatus" role="status"></p></div>';$('resetAuth').onsubmit=e=>{e.preventDefault();run(async()=>{let r=await db.auth.updateUser({password:$('newAuthPassword').value});if(!r.error){recovery=false;route();bind()}return r})};return}
-if(session){$('other').innerHTML='<div class="account auth-card"><h2>Signed in</h2><p id="signedEmail"></p><p>Widgets are currently saved on this device.</p><button id="signOut">Sign out</button><p id="authStatus" role="status"></p></div>';$('signedEmail').textContent=session.user.email||'';$('signOut').onclick=()=>run(()=>db.auth.signOut());return}
+if(session){$('other').innerHTML='<div class="account auth-card"><h2 id="signedName">Signed in</h2><p id="signedEmail"></p><p>Widgets are currently saved on this device.</p><button id="signOut">Sign out</button><p id="authStatus" role="status"></p></div>';$('signedName').textContent='Welcome, '+displayName(session.user);$('signedEmail').textContent=session.user.email||'';$('signOut').onclick=()=>run(()=>db.auth.signOut());return}
 $('googleLogin').onclick=()=>run(()=>db.auth.signInWithOAuth({provider:'google',options:{redirectTo}}));
 $('emailLogin').onsubmit=e=>{e.preventDefault();run(()=>db.auth.signInWithPassword({email:$('authEmail').value.trim(),password:$('authPassword').value}))};
 $('createAccount').onclick=()=>{if(!$('emailLogin').reportValidity())return;run(async()=>{let r=await db.auth.signUp({email:$('authEmail').value.trim(),password:$('authPassword').value,options:{emailRedirectTo:redirectTo}});if(!r.error&&!r.data.session)status('Check your email to confirm your account.');return r})};
 $('forgotPassword').onclick=()=>{if(!$('authEmail').reportValidity()||!$('authEmail').value.trim()){status('Enter your email address first.');return}run(async()=>{let r=await db.auth.resetPasswordForEmail($('authEmail').value.trim(),{redirectTo});if(!r.error)status('Check your email for a reset link.');return r})};
 }
 window.addEventListener('hashchange',bind);
-db.auth.onAuthStateChange((event,s)=>{session=s;if(event==='PASSWORD_RECOVERY')recovery=true;setTimeout(()=>{if((s||recovery)&&!location.hash)location.hash='account';if(location.hash==='#account'){route();bind()}const nav=document.querySelector('a[href="#account"]');if(nav)nav.textContent=s?'Account':'Sign in'},0)});
+db.auth.onAuthStateChange((event,s)=>{session=s;if(event==='PASSWORD_RECOVERY')recovery=true;setTimeout(()=>{if((s||recovery)&&!location.hash)location.hash='account';if(location.hash==='#account'){route();bind()}const nav=document.querySelector('a[href="#account"]');if(nav){nav.replaceChildren();if(s){const profile=document.createElement('span');profile.className='nav-profile';const name=document.createElement('strong'),email=document.createElement('small');name.textContent=displayName(s.user);email.textContent=s.user.email||'';profile.append(name,email);nav.append(profile);nav.setAttribute('aria-label','Account: '+displayName(s.user))}else{nav.textContent='Sign in';nav.removeAttribute('aria-label')}}},0)});
 bind();
 })();
-</script></body></html>
+</script><style>.nav-profile{display:inline-flex;flex-direction:column;vertical-align:middle;gap:3px;max-width:220px;line-height:1.2;text-align:left}.nav-profile strong,.nav-profile small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nav-profile small{font-size:11px;opacity:.75}@media(max-width:600px){.nav-profile{max-width:130px}}</style></body></html>
