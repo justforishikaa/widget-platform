@@ -40,6 +40,22 @@ const path = require('node:path');
  if(key==='frameFont'&&option!=='Default')assert.match(await extra.locator('.tool-value').evaluate(e=>e.style.fontFamily),({Sans:/Geist/,Serif:/Georgia/,Monospace:/monospace/})[option]);
  }}
  }
+ // Exercise every widget-specific configuration field and every select option.
+ for(const type of ['timer','habit','calculator','reading','moon','ambient','weather','music','weekly','study','todo','stopwatch','calendar','links','flashcards']){
+ await page.goto(base+'#widget/'+type);
+ const fields=await page.locator('[data-config-key]').evaluateAll(nodes=>nodes.filter(n=>!n.dataset.configKey.startsWith('frame')).map(n=>({key:n.dataset.configKey,value:n.value,kind:n.tagName,options:n.tagName==='SELECT'?[...n.options].map(o=>o.value):[]})));
+ assert.ok(fields.length,type);
+ for(const field of fields){
+ const control=page.locator('[data-config-key="'+field.key+'"]');
+ const values=field.options.length?field.options:[field.key==='url'?'https://open.spotify.com/track/123abc':field.key==='items'?'Test | https://example.com':/minutes|goal/i.test(field.key)?'15':/color/i.test(field.key)?'#123456':'Regression test'];
+ for(const v of values){
+ console.log('Configuration:',type,field.key,v);
+ if(field.kind==='SELECT')await control.selectOption(v);else{await control.fill(v);await control.press('Tab');}
+ assert.equal(new URL(await page.locator('#url').inputValue()).searchParams.get(field.key),v);
+ await page.locator('#extra .tool-value').waitFor({state:'visible'});
+ }
+ }
+ }
  // Exercise exported widgets in a nested browsing context at desktop and mobile widths.
  const host=await browser.newPage();host.on('pageerror',e=>errors.push(e.message));
  for(const width of [375,1280]){
