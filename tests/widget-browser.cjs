@@ -85,6 +85,22 @@ const path = require('node:path');
  }
  }
  await open('habit',{items:'Water|Exercise',habitView:'Both'});await page.getByRole('checkbox',{name:'Water',exact:true}).check();await page.reload();assert.equal(await page.getByRole('checkbox',{name:'Water',exact:true}).isChecked(),true);assert.equal(await page.getByRole('checkbox',{name:'Exercise',exact:true}).isChecked(),false);
+ // Private gallery integration using a simulated authenticated storage adapter.
+ const photoUser='11111111-1111-4111-8111-111111111111',photoName='22222222-2222-4222-8222-222222222222.png',photoPath=photoUser+'/'+photoName;
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
+ await page.goto(base+'#widget/gallery');
+ await page.evaluate(({photoPath,png})=>{window.iconCloud={upload:async file=>{if(file.type!=='image/png')throw Error('Invalid image');return photoPath},download:async()=>new Blob([Uint8Array.from(png)],{type:'image/png'}),signedUrl:async()=> 'https://example.com/signed-photo?expires=86400'};Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedPhoto=text}}})},{photoPath,png:[...png]});
+ await page.getByLabel('Upload images privately').setInputFiles({name:'test.png',mimeType:'image/png',buffer:png});
+ await page.getByRole('button',{name:'Copy private image URL'}).waitFor();
+ const galleryUrl=await page.locator('#url').inputValue();
+ assert.equal(new URL(galleryUrl).searchParams.get('photos'),'private-image:'+photoPath);
+ await page.getByRole('button',{name:'Copy private image URL'}).click();
+ await page.waitForFunction(()=>window.copiedPhoto==='https://example.com/signed-photo?expires=86400');
+ await page.locator('#extra img').waitFor({state:'visible'});
+ assert.match(await page.locator('#extra img').getAttribute('src'),/^blob:/);
+ await page.addInitScript(({png})=>{Object.defineProperty(window,'iconCloud',{configurable:true,get:()=>({download:async()=>new Blob([Uint8Array.from(png)],{type:'image/png'})}),set:()=>{}})},{png:[...png]});
+ await page.goto(galleryUrl);await page.waitForFunction(()=>document.querySelector('#extra img')?.src.startsWith('blob:'));
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#extra img')?.src.startsWith('blob:'));
  // Exercise exported widgets in a nested browsing context at desktop and mobile widths.
  const host=await browser.newPage();host.on('pageerror',e=>errors.push(e.message));
  for(const width of [375,1280]){
