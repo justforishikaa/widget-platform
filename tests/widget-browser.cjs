@@ -40,6 +40,22 @@ const path = require('node:path');
  if(key==='frameFont'&&option!=='Default')assert.match(await extra.locator('.tool-value').evaluate(e=>e.style.fontFamily),({Sans:/Geist/,Serif:/Georgia/,Monospace:/monospace/})[option]);
  }}
  }
+ // Exercise exported widgets in a nested browsing context at desktop and mobile widths.
+ const host=await browser.newPage();
+ for(const width of [375,1280]){
+ await host.setViewportSize({width,height:800});
+ for(const type of ['timer','habit','calculator','reading','moon','ambient','weather','music','weekly','study','todo','stopwatch','calendar','links','flashcards']){
+ const url=base+'?'+new URLSearchParams({embed:'1',type,frameCorners:'Rounded',frameSpacing:'Comfortable',frameFont:'Serif',surface:'dark',color:'#ffffff'});
+ await host.goto(base);
+ await host.evaluate(url=>{document.body.replaceChildren();const frame=document.createElement('iframe');frame.id='embed-test';frame.style.cssText='width:95%;height:360px;border:0';frame.src=url;document.body.append(frame)},url);
+ const frame=host.frameLocator('#embed-test');
+ await frame.locator('#extra .tool-value').waitFor({state:'visible'});
+ assert.equal(await frame.locator('.preview').evaluate(e=>e.style.borderRadius),'24px');
+ assert.equal(await frame.locator('#extra').evaluate(e=>e.style.padding),'12px');
+ if(type==='flashcards'){await frame.getByRole('button',{name:'Flip',exact:true}).click();assert.match(await frame.locator('#extra').innerText(),/Answer/);}
+ }
+ }
+ await host.close();
  assert.deepEqual(errors,[]);console.log('Widget browser smoke checks passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
