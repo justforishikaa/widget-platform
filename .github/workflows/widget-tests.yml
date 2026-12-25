@@ -16,7 +16,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tests/widget-browser.cjs
   live:
-    if: github.event_name == 'workflow_dispatch'
+    needs: browser
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -26,6 +26,14 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
+      - name: Wait for GitHub Pages to serve the tested revision
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsSL --max-time 20 "https://justforishikaa.github.io/widget-platform/?revision=${GITHUB_SHA}&attempt=${attempt}" -o /tmp/live.html && cmp -s index.html /tmp/live.html; then exit 0; fi
+            sleep 15
+          done
+          echo 'Live site did not match the tested revision' >&2
+          exit 1
       - run: node tests/widget-browser.cjs
         env:
           WIDGET_URL: https://justforishikaa.github.io/widget-platform/
