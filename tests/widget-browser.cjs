@@ -44,6 +44,10 @@ const path = require('node:path');
  await page.route('https://geocoding-api.open-meteo.com/**',r=>r.fulfill({json:{results:[{name:'Test City',country:'India',latitude:23,longitude:77}]}}));
  await page.route('https://api.open-meteo.com/**',r=>{const unit=new URL(r.request().url()).searchParams.get('temperature_unit');return r.fulfill({json:{current:{temperature_2m:unit==='fahrenheit'?77:25,weather_code:0,relative_humidity_2m:50},daily:{time:['2026-12-25'],weather_code:[0],temperature_2m_min:[20],temperature_2m_max:[30]}}})});
  for(const units of ['Celsius','Fahrenheit']){await open('weather',{units});await page.getByText('Weather by Open-Meteo').waitFor();assert.match(await value(),units==='Celsius'?/25°C/:/77°F/);}
+ await page.addInitScript(()=>{Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition:resolve=>resolve({coords:{latitude:28.61,longitude:77.21}})}})});
+ const locationRequest=page.waitForRequest(r=>r.url().startsWith('https://api.open-meteo.com/')&&new URL(r.url()).searchParams.get('latitude')==='28.61');
+ await open('weather',{locationMode:'Automatic'});await locationRequest;await page.getByText('Weather by Open-Meteo').waitFor();assert.match(await value(),/Current location/);
+ await open('weather',{locationMode:'Manual',text:'Test City'});await page.getByText('Weather by Open-Meteo').waitFor();assert.match(await value(),/Test City/);
  await page.unroute('https://api.open-meteo.com/**');await page.route('https://api.open-meteo.com/**',r=>r.fulfill({status:503,body:'Unavailable'}));await open('weather');await page.getByRole('button',{name:'Retry weather'}).waitFor();assert.match(await value(),/Weather unavailable/);
  await page.unroute('https://api.open-meteo.com/**');await page.unroute('https://geocoding-api.open-meteo.com/**');
  for(const sound of ['White noise','Pink noise','Brown noise']){await open('ambient',{sound});await click('Play '+sound);await page.getByRole('button',{name:'Stop sound'}).waitFor();await page.getByLabel('Volume').fill('0.12');await click('Stop sound');await page.getByRole('button',{name:'Play '+sound}).waitFor();}
