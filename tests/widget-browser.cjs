@@ -27,6 +27,19 @@ const path = require('node:path');
  await open('ambient');assert.equal(await page.locator('#extra input[type=range]').count(),1);
  await open('music',{url:'https://open.spotify.com/track/123abc'});assert.match(await page.locator('#extra iframe').getAttribute('src'),/open.spotify.com\/embed\/track\/123abc/);
  await open('weather');
+ for(const type of ['timer','habit','calculator','reading','moon','ambient','weather','music','weekly','study','todo','stopwatch','calendar','links','flashcards']){
+ await page.goto(base+'#widget/'+type);
+ const preview=page.locator('.preview'), extra=page.locator('#extra');
+ await extra.waitFor({state:'visible'});
+ for(const [label,key,options] of [['Frame corners','frameCorners',['Square','Soft','Rounded','Default']],['Inner spacing','frameSpacing',['Compact','Comfortable','Spacious','Default']],['Base font','frameFont',['Sans','Serif','Monospace','Default']]]){
+ for(const option of options){
+ await page.getByLabel(label,{exact:true}).selectOption(option);
+ assert.equal(new URL(await page.locator('#url').inputValue()).searchParams.get(key),option);
+ if(key==='frameCorners'&&option!=='Default')assert.equal(await preview.evaluate(e=>e.style.borderRadius),({Square:'0px',Soft:'12px',Rounded:'24px'})[option]);
+ if(key==='frameSpacing'&&option!=='Default')assert.equal(await extra.evaluate(e=>e.style.padding),({Compact:'4px',Comfortable:'12px',Spacious:'24px'})[option]);
+ if(key==='frameFont'&&option!=='Default')assert.match(await extra.locator('.tool-value').evaluate(e=>e.style.fontFamily),({Sans:/Geist/,Serif:/Georgia/,Monospace:/monospace/})[option]);
+ }}
+ }
  assert.deepEqual(errors,[]);console.log('Widget browser smoke checks passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
