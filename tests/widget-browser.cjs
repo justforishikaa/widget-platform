@@ -18,7 +18,15 @@ const path = require('node:path');
  await open('stopwatch');await click('Start');await page.waitForTimeout(1100);await click('Pause');assert.match(await value(),/00:00:01/);await click('Reset');assert.match(await value(),/00:00:00/);
  await open('habit');const habit=page.locator('#extra button').last();const initial=await habit.innerText();await habit.click();assert.notEqual(await habit.innerText(),initial);await habit.click();
  await open('todo',{items:'Test task'});const check=page.locator('#extra input[type=checkbox]');await check.check();assert.equal(await check.isChecked(),true);
- for(const type of ['reading','moon','ambient','weather','music','weekly','study','links'])await open(type);
+ await page.reload();assert.equal(await page.locator('#extra input[type=checkbox]').isChecked(),true);await page.locator('#extra input[type=checkbox]').uncheck();
+ await open('reading',{goal:'100',text:'Regression book'});await page.getByLabel('Pages read').fill('20');await page.getByLabel('Pages read').press('Tab');assert.match(await value(),/20 \/ 100/);await click('+10 pages');assert.match(await value(),/30 \/ 100/);await page.reload();assert.match(await value(),/30 \/ 100/);
+ await open('study',{goal:'120',text:'Regression subject'});await click('+25 min');assert.match(await value(),/25 \/ 120/);await page.reload();assert.match(await value(),/25 \/ 120/);
+ await open('weekly',{items:'Monday task|Tuesday task'});await page.locator('#extra input[type=checkbox]').first().check();assert.match(await value(),/1\/7 days completed/);await page.reload();assert.equal(await page.locator('#extra input[type=checkbox]').first().isChecked(),true);
+ await open('links',{items:'Example | https://example.com; Broken | invalid'});assert.equal(await page.locator('#extra a').getAttribute('href'),'https://example.com/');assert.match(await value(),/Invalid link/);
+ await open('moon');assert.match(await value(),/moon|quarter|crescent|gibbous/i);
+ await open('ambient');assert.equal(await page.locator('#extra input[type=range]').count(),1);
+ await open('music',{url:'https://open.spotify.com/track/123abc'});assert.match(await page.locator('#extra iframe').getAttribute('src'),/open.spotify.com\/embed\/track\/123abc/);
+ await open('weather');
  assert.deepEqual(errors,[]);console.log('Widget browser smoke checks passed');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
