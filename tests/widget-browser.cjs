@@ -49,6 +49,24 @@ const path = require('node:path');
  for(const sound of ['White noise','Pink noise','Brown noise']){await open('ambient',{sound});await click('Play '+sound);await page.getByRole('button',{name:'Stop sound'}).waitFor();await page.getByLabel('Volume').fill('0.12');await click('Stop sound');await page.getByRole('button',{name:'Play '+sound}).waitFor();}
  for(const kind of ['playlist','album','track']){await open('music',{url:'https://open.spotify.com/'+kind+'/123abc'});assert.equal(await page.locator('#extra iframe').getAttribute('src'),'https://open.spotify.com/embed/'+kind+'/123abc');}
  await open('music',{url:'https://example.com/track/123abc'});assert.equal(await page.locator('#extra iframe').count(),0);
+ // Gallery entry and inline naming regression.
+ await page.goto(base+'#widgets');
+ await page.locator('#cards .clock-tile').click();
+ await page.locator('#inlineWidgetName').waitFor({state:'visible'});
+ assert.equal(await page.locator('#createDialog').evaluate(e=>e.open),false);
+ await page.goto(base+'#widgets');
+ await page.locator('#cards a').filter({hasText:'Flashcards'}).click();
+ await page.locator('#inlineWidgetName').waitFor({state:'visible'});
+ assert.equal(await page.locator('#createDialog').evaluate(e=>e.open),false);
+ await page.locator('#inlineWidgetName').fill('Regression named cards');
+ await page.locator('#inlineWidgetName').press('Tab');
+ await page.locator('#saveWidget').click();
+ await page.reload();
+ assert.equal(await page.locator('#inlineWidgetName').inputValue(),'Regression named cards');
+ await page.locator('#inlineWidgetName').fill('Renamed regression cards');
+ await page.locator('#inlineWidgetName').press('Tab');
+ await page.reload();
+ assert.equal(await page.locator('#inlineWidgetName').inputValue(),'Renamed regression cards');
  // Exercise every widget-specific configuration field and every select option.
  for(const type of ['timer','habit','calculator','reading','moon','ambient','weather','music','weekly','study','todo','stopwatch','calendar','links','flashcards']){
  await page.goto(base+'#widget/'+type);
