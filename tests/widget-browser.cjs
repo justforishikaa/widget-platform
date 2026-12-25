@@ -120,6 +120,8 @@ const path = require('node:path');
  await page.goto(base+'#icons');await page.getByLabel('Icon collection').selectOption('lucide');await page.getByLabel('Search icons').fill('heart');await page.waitForFunction(()=>document.querySelector('.icon-studio-grid img')?.naturalWidth>0);
  await page.locator('.icon-studio-grid img').first().click();await page.getByLabel('Icon color').fill('#123456');
  await page.unroute('https://api.iconify.design/**');
+ // Mobile studio controls remain within the viewport.
+ for(const route of ['icons','gif','widget/habit','widget/gallery']){await page.goto(base+'#'+route);await page.waitForTimeout(150);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Mobile overflow: '+route);}
  // Exercise exported widgets in a nested browsing context at desktop and mobile widths.
  const host=await browser.newPage();host.on('pageerror',e=>errors.push(e.message));
  for(const width of [375,1280]){
