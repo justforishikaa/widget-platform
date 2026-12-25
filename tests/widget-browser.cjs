@@ -105,6 +105,21 @@ const path = require('node:path');
  await page.addInitScript(({png})=>{Object.defineProperty(window,'iconCloud',{configurable:true,get:()=>({download:async()=>new Blob([Uint8Array.from(png)],{type:'image/png'})}),set:()=>{}})},{png:[...png]});
  await page.goto(galleryUrl);await page.waitForFunction(()=>document.querySelector('#extra img')?.src.startsWith('blob:'));
  await page.reload();await page.waitForFunction(()=>document.querySelector('#extra img')?.src.startsWith('blob:'));
+ // GIF conversion smoke test using two tiny local PNG frames.
+ await page.goto(base+'#gif');
+ await page.getByLabel('Photos or one video').setInputFiles([{name:'first.png',mimeType:'image/png',buffer:png},{name:'second.png',mimeType:'image/png',buffer:png}]);
+ await page.getByLabel('Width (px)').fill('64');
+ await page.getByRole('button',{name:'Create GIF',exact:true}).click();
+ await page.getByRole('link',{name:'Download GIF',exact:true}).waitFor({state:'visible'});
+ const gifBytes=await page.getByRole('link',{name:'Download GIF',exact:true}).evaluate(async a=>Array.from(new Uint8Array(await (await fetch(a.href)).arrayBuffer())));
+ assert.equal(String.fromCharCode(...gifBytes.slice(0,6)),'GIF89a');assert.equal(gifBytes.at(-1),59);
+ await page.getByAltText('Generated GIF preview').waitFor({state:'visible'});
+ await page.waitForFunction(()=>document.querySelector('img[alt="Generated GIF preview"]')?.naturalWidth>0);
+ // Icon catalog smoke test with deterministic collection and SVG responses.
+ await page.route('https://api.iconify.design/**',r=>{const u=new URL(r.request().url());if(u.pathname==='/collection')return r.fulfill({json:{uncategorized:['heart','star']}});if(u.pathname==='/search')return r.fulfill({json:{icons:['lucide:heart']}});return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="8"/></svg>'})});
+ await page.goto(base+'#icons');await page.getByLabel('Icon collection').selectOption('lucide');await page.getByLabel('Search icons').fill('heart');await page.waitForFunction(()=>document.querySelector('.icon-studio-grid img')?.naturalWidth>0);
+ await page.locator('.icon-studio-grid img').first().click();await page.getByLabel('Icon color').fill('#123456');
+ await page.unroute('https://api.iconify.design/**');
  // Exercise exported widgets in a nested browsing context at desktop and mobile widths.
  const host=await browser.newPage();host.on('pageerror',e=>errors.push(e.message));
  for(const width of [375,1280]){
