@@ -73,6 +73,7 @@ const path = require('node:path');
  const fields=await page.locator('[data-config-key]').evaluateAll(nodes=>nodes.filter(n=>!n.dataset.configKey.startsWith('frame')).map(n=>({key:n.dataset.configKey,value:n.value,kind:n.tagName,options:n.tagName==='SELECT'?[...n.options].map(o=>o.value):[]})));
  assert.ok(fields.length,type);
  for(const field of fields){
+ if(type==='flashcards'&&field.key==='items'){await page.getByLabel('Question 1',{exact:true}).fill('Updated question');await page.getByLabel('Question 1',{exact:true}).press('Tab');await page.getByLabel('Answer 1',{exact:true}).fill('Updated answer');await page.getByLabel('Answer 1',{exact:true}).press('Tab');const pairs=JSON.parse(new URL(await page.locator('#url').inputValue()).searchParams.get('items'));assert.deepEqual(pairs[0],['Updated question','Updated answer']);continue;}
  const control=page.locator('[data-config-key="'+field.key+'"]');
  const values=field.options.length?field.options:[field.key==='url'?'https://open.spotify.com/track/123abc':field.key==='items'?'Test | https://example.com':/minutes|goal/i.test(field.key)?'15':/color/i.test(field.key)?'#123456':'Regression test'];
  for(const v of values){
@@ -83,6 +84,7 @@ const path = require('node:path');
  }
  }
  }
+ await open('habit',{items:'Water|Exercise',habitView:'Both'});await page.getByRole('checkbox',{name:'Water',exact:true}).check();await page.reload();assert.equal(await page.getByRole('checkbox',{name:'Water',exact:true}).isChecked(),true);assert.equal(await page.getByRole('checkbox',{name:'Exercise',exact:true}).isChecked(),false);
  // Exercise exported widgets in a nested browsing context at desktop and mobile widths.
  const host=await browser.newPage();host.on('pageerror',e=>errors.push(e.message));
  for(const width of [375,1280]){
