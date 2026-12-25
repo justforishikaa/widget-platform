@@ -40,6 +40,15 @@ const path = require('node:path');
  if(key==='frameFont'&&option!=='Default')assert.match(await extra.locator('.tool-value').evaluate(e=>e.style.fontFamily),({Sans:/Geist/,Serif:/Georgia/,Monospace:/monospace/})[option]);
  }}
  }
+ // Deterministic service integration checks; live service availability is separate.
+ await page.route('https://geocoding-api.open-meteo.com/**',r=>r.fulfill({json:{results:[{name:'Test City',country:'India',latitude:23,longitude:77}]}}));
+ await page.route('https://api.open-meteo.com/**',r=>{const unit=new URL(r.request().url()).searchParams.get('temperature_unit');return r.fulfill({json:{current:{temperature_2m:unit==='fahrenheit'?77:25,weather_code:0,relative_humidity_2m:50},daily:{time:['2026-12-25'],weather_code:[0],temperature_2m_min:[20],temperature_2m_max:[30]}}})});
+ for(const units of ['Celsius','Fahrenheit']){await open('weather',{units});await page.getByText('Weather by Open-Meteo').waitFor();assert.match(await value(),units==='Celsius'?/25°C/:/77°F/);}
+ await page.unroute('https://api.open-meteo.com/**');await page.route('https://api.open-meteo.com/**',r=>r.fulfill({status:503,body:'Unavailable'}));await open('weather');await page.getByRole('button',{name:'Retry weather'}).waitFor();assert.match(await value(),/Weather unavailable/);
+ await page.unroute('https://api.open-meteo.com/**');await page.unroute('https://geocoding-api.open-meteo.com/**');
+ for(const sound of ['White noise','Pink noise','Brown noise']){await open('ambient',{sound});await click('Play '+sound);await page.getByRole('button',{name:'Stop sound'}).waitFor();await page.getByLabel('Volume').fill('0.12');await click('Stop sound');await page.getByRole('button',{name:'Play '+sound}).waitFor();}
+ for(const kind of ['playlist','album','track']){await open('music',{url:'https://open.spotify.com/'+kind+'/123abc'});assert.equal(await page.locator('#extra iframe').getAttribute('src'),'https://open.spotify.com/embed/'+kind+'/123abc');}
+ await open('music',{url:'https://example.com/track/123abc'});assert.equal(await page.locator('#extra iframe').count(),0);
  // Exercise every widget-specific configuration field and every select option.
  for(const type of ['timer','habit','calculator','reading','moon','ambient','weather','music','weekly','study','todo','stopwatch','calendar','links','flashcards']){
  await page.goto(base+'#widget/'+type);
