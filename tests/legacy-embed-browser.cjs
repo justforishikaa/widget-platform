@@ -37,6 +37,9 @@ const path = require('node:path');
     await page.goto(url('todo',{items:'Test task'}));await page.locator('#extra input[type=checkbox]').check();await page.reload();assert(await page.locator('#extra input[type=checkbox]').isChecked());
     await page.goto(url('gallery',{photos:'private-image:11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222.png'}));assert(await page.getByText('This widget contains private content. Open it in your private Widget Studio.').isVisible());assert.equal(await page.locator('#extra img').count(),0);
     await page.goto(url('photo',{photo:'https://example.com/image.png?token=secret'}));assert(await page.getByText('This widget contains private content. Open it in your private Widget Studio.').isVisible());
+    for(const [type,params] of [['links',{items:'Media | https://example.com/storage/v1/object/sign/private-icons/file'}],['button',{url:'https://widget-studio.justforishikaa.workers.dev/#saved'}],['quote',{access_token:'synthetic-token'}]]){
+      await page.goto(url(type,params));assert(await page.getByText('This widget contains private content. Open it in your private Widget Studio.').isVisible());assert.equal(await page.getByRole('link',{name:'Open privately'}).getAttribute('href'),'https://widget-studio.justforishikaa.workers.dev/#saved');
+    }
     const host=await browser.newPage();await host.route('**/*',intercept);await host.goto(base);
     await host.evaluate(u=>{document.body.replaceChildren();const f=document.createElement('iframe');f.src=u;f.id='test';document.body.append(f)},url('digital'));
     await host.frameLocator('#test').locator('#readout').waitFor({state:'visible'});
