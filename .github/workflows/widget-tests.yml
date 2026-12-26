@@ -5,7 +5,7 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -15,9 +15,14 @@ jobs:
       - run: node tests/private-worker.mjs
       - run: node tests/cloud-sync-v4.cjs index.html
       - run: node tests/embed-privacy.cjs
+      - run: node tests/qa-delete-readback.cjs
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node tests/widget-browser.cjs
+      - run: node tests/qa-targeted.cjs
+      - run: node tests/qa-lifecycle.cjs
+      - run: node tests/qa-icons-features.cjs
+      - run: node tests/qa-responsive.cjs
   live:
     if: github.ref == 'refs/heads/main'
     needs: browser

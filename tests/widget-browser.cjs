@@ -6,6 +6,7 @@ const path = require('node:path');
  const browser=await chromium.launch({headless:true});
  try {
  const page=await browser.newPage({viewport:{width:375,height:700}});
+ await page.route('https://aypsguvpxjdclgoyogph.supabase.co/**',r=>r.abort()); await page.route('https://cdn.jsdelivr.net/npm/@supabase/**',r=>r.abort());
  const base=process.env.WIDGET_URL||pathToFileURL(path.resolve(__dirname,'../index.html')).href;
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const open=async(type,params={})=>{await page.goto(base+'?'+new URLSearchParams({embed:'1',type,...params}));await page.locator('#extra .tool-value').waitFor({state:'visible'});};
@@ -124,11 +125,12 @@ const path = require('node:path');
  for(const route of ['icons','gif','widget/habit','widget/gallery']){await page.goto(base+'#'+route);await page.waitForTimeout(150);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Mobile overflow: '+route);}
  // Exercise exported widgets in a nested browsing context at desktop and mobile widths.
  const host=await browser.newPage();host.on('pageerror',e=>errors.push(e.message));
+ await host.route('https://aypsguvpxjdclgoyogph.supabase.co/**',r=>r.abort()); await host.route('https://cdn.jsdelivr.net/npm/@supabase/**',r=>r.abort());
  for(const width of [375,1280]){
  await host.setViewportSize({width,height:800});
  for(const type of ['timer','habit','calculator','reading','moon','ambient','weather','music','weekly','study','todo','stopwatch','calendar','links','flashcards']){
  const url=base+'?'+new URLSearchParams({embed:'1',type,frameCorners:'Rounded',frameSpacing:'Comfortable',frameFont:'Serif',surface:'dark',color:'#ffffff',...(type==='flashcards'?{items:'Question A | Answer A; Question B | Answer B'}:{})});
- console.log('Embed check:',width,type);await host.goto(base);
+ console.log('Embed check:',width,type);await host.goto(pathToFileURL(path.resolve(__dirname,'local-iframe-host.html')).href);
  await host.evaluate(url=>{document.body.replaceChildren();const frame=document.createElement('iframe');frame.id='embed-test';frame.style.cssText='width:95%;height:360px;border:0';frame.src=url;document.body.append(frame)},url);
  const frame=host.frameLocator('#embed-test');
  await frame.locator('#extra .tool-value').waitFor({state:'visible'});
