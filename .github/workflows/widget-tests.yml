@@ -13,7 +13,7 @@ jobs:
           node-version: '22'
       - run: node tests/check-syntax.cjs
       - run: node tests/private-worker.mjs
-      - run: node tests/cloud-sync-v3.cjs index.html
+      - run: node tests/cloud-sync-v4.cjs index.html
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node tests/widget-browser.cjs
