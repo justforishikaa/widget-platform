@@ -1,0 +1,1 @@
+Widget Studio legacy embed renderer. Only non-sensitive, self-contained widget links should be used here. The private editor is hosted separately. Private storage and account functions are not included.
