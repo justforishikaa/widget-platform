@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 (async()=>{
-  const source=fs.readFileSync(path.resolve(__dirname,'../legacy/index.html'),'utf8');
+  const source=fs.readFileSync(path.resolve(__dirname,'../docs/index.html'),'utf8');
   const server=http.createServer((req,res)=>{res.writeHead(200,{'Content-Type':'text/html'});res.end(source)});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const base='http://127.0.0.1:'+server.address().port+'/';
