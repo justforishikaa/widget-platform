@@ -1,0 +1,31 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+const origin='https://widget-test.example';
+const editor=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const code=fs.readFileSync(new URL('../worker.mjs',import.meta.url),'utf8').replace("import editor from './index.html';",'const editor='+JSON.stringify(editor)+';');
+const worker=(await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))).default;
+const env={AUTHORIZED_EMAILS:'owner@example.com,partner@example.com'};
+const token=(id,exp=Math.floor(Date.now()/1000)+3600)=>Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:id,exp})).toString('base64url')+'.test';
+const tokens={owner:token('owner'),partner:token('partner'),stranger:token('stranger'),unverified:token('unverified'),expired:token('owner',1)};
+const users={owner:{id:'1',email:'owner@example.com',email_confirmed_at:'now'},partner:{id:'2',email:'partner@example.com',email_confirmed_at:'now'},stranger:{id:'3',email:'stranger@example.com',email_confirmed_at:'now'},unverified:{id:'4',email:'owner@example.com',email_confirmed_at:null}};
+globalThis.fetch=async (_url,options)=>{const t=options.headers.Authorization.slice(7), match=Object.entries(tokens).find(([k,v])=>v===t)?.[0];return match&&users[match]?Response.json(users[match]):new Response(null,{status:401});};
+const request=(path='/',options={})=>new Request(origin+path,options);
+const post=(t,requestOrigin=origin)=>request('/__session',{method:'POST',headers:{Origin:requestOrigin,Authorization:'Bearer '+t}});
+const noEditor=async(r)=>{const html=await r.text();assert(!html.includes('function loadWidgets()'));assert(!html.includes('privateNameUser'));return html;};
+let r=await worker.fetch(request(),env);assert.equal(r.status,200);const gate=await noEditor(r);assert(gate.includes('PRIVATE WORKSPACE'));for (const m of gate.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(!/\bsrc=/.test(m[1]))new vm.Script(m[2]);
+await noEditor(await worker.fetch(request('/?embed=1'),env));await noEditor(await worker.fetch(request('/index.html'),env));assert.equal((await worker.fetch(request('/worker.mjs'),env)).status,404);
+assert.equal((await worker.fetch(post(tokens.owner,'https://evil.example'),env)).status,403);
+assert.equal((await worker.fetch(post(tokens.owner),{})).status,403);
+assert.equal((await worker.fetch(post(tokens.stranger),env)).status,403);
+assert.equal((await worker.fetch(post(tokens.unverified),env)).status,403);
+assert.equal((await worker.fetch(post(tokens.expired),env)).status,401);
+assert.equal((await worker.fetch(post('not.a.token'),env)).status,401);
+for(const key of ['owner','partner']){
+ r=await worker.fetch(post(tokens[key]),env);assert.equal(r.status,204);
+ const cookie=r.headers.get('set-cookie');assert(cookie.includes('HttpOnly')&&cookie.includes('Secure')&&cookie.includes('SameSite=Lax'));
+ r=await worker.fetch(request('/',{headers:{Cookie:cookie.split(';')[0]}}),env);assert.equal(r.status,200);const h=await r.text();assert(h.includes('function loadWidgets()'));assert(h.includes("fetch('/__session'"));for(const m of h.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi))if(!/\bsrc=/.test(m[1]))new vm.Script(m[2]);assert.equal(r.headers.get('cache-control'),'private, no-store');
+}
+r=await worker.fetch(request('/__session',{method:'DELETE',headers:{Origin:origin}}),env);assert.equal(r.status,204);assert(r.headers.get('set-cookie').includes('Max-Age=0'));
+await noEditor(await worker.fetch(request('/',{headers:{Cookie:'__Host-widget-studio='+tokens.stranger}}),env));
+console.log('Private Worker tests passed: signed-out, direct embed, unauthorised, unverified, expired, invalid, cross-origin, missing allowlist, two approved data sessions, logout, syntax and no-cache.');
