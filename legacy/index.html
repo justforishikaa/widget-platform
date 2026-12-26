@@ -17,8 +17,9 @@ function isPrivateUrl(value){
  if(/^private-image:/i.test(value))return true;
  try{const u=new URL(value);return /\/storage\/v1\/object\/(?:sign|authenticated)\//i.test(u.pathname)||[...u.searchParams.keys()].some(k=>/^(?:token|access_token|signature|sig|x-amz-signature|auth|key|credential)$/i.test(k));}catch{return false;}
 }
+function hasPrivateEmbedReference(params){for(const [key,value] of params){if(/^(?:token|access_token|refresh_token|signature|sig|x-amz-signature|auth|credential|api_key)$/i.test(key)||/private-image:|(?:^|[\s,;|])data:|\/storage\/v1\/object\/(?:sign|authenticated)\//i.test(value))return true;for(const part of value.match(/https?:\/\/[^\s,;|]+/gi)||[]){try{const u=new URL(part);if(u.hostname==='widget-studio.justforishikaa.workers.dev'||/\/storage\/v1\/object\/(?:sign|authenticated)\//i.test(u.pathname)||[...u.searchParams.keys()].some(k=>/^(?:token|access_token|refresh_token|signature|sig|x-amz-signature|auth|credential|api_key)$/i.test(k)))return true}catch{}}}return false}
 function privateNotice(){
- const box=document.querySelector('.preview');box.replaceChildren();const msg=document.createElement('div');msg.className='tool-value';msg.style.fontSize='18px';msg.textContent='This widget contains private content. Open it in your private Widget Studio.';const a=document.createElement('a');a.className='private-link';a.href=privateBase+location.search;a.textContent='Open privately';a.target='_blank';a.rel='noopener noreferrer';box.append(msg,a);
+ const box=document.querySelector('.preview');box.replaceChildren();const msg=document.createElement('div');msg.className='tool-value';msg.style.fontSize='18px';msg.textContent='This widget contains private content. Open it in your private Widget Studio.';const a=document.createElement('a');a.className='private-link';a.href=privateBase+'#saved';a.textContent='Open privately';a.target='_blank';a.rel='noopener noreferrer';box.append(msg,a);
 }
 function initClock(){
  kind=types.some(t=>t[0]===kind)?kind:'analog';
@@ -46,7 +47,8 @@ if(p.get('embed')==='1'){
  document.getElementById('moved').hidden=true;document.getElementById('renderer').hidden=false;
  document.body.classList.add('embed');
  let type=p.get('type')||'analog';
- if(defs[type]){
+ if(hasPrivateEmbedReference(p)){privateNotice();}
+ else if(defs[type]){
  if(type==='gallery'&&(p.get('photos')||'').split(',').some(isPrivateUrl)){privateNotice();}
  else mount(type,p);
  }else initClock();
