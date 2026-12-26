@@ -117,12 +117,12 @@ window.widgetStorageKey=user?'widgets:'+user:'widgets';window.widgetCloudSave=us
 if(!user){cloudStatus('Saved on this device.');cloudRefresh();return}
 cloudStatus('Loading cloud widgets…');cloudRefresh();
 try{
-const {data,error}=await db.from('saved_widgets').select('id,name,widget_type,config').eq('user_id',user);
+const {data,error}=await db.from('saved_widgets').select('id,name,widget_type,settings').eq('user_id',user);
 if(error)throw error;if(epoch!==cloudEpoch)return;
-const remote=[];for(const row of data||[]){const c=row.config||{};if(typeof c.url!=='string')continue;const id=typeof c.clientId==='string'?c.clientId:row.id;cloudRows.set(id,row.id);remote.push({id,name:row.name,url:c.url})}
-const cached=loadWidgets();const pending=localStorage.getItem('widgets-dirty:'+user)==='1';
+const remote=[];for(const row of data||[]){const c=row.settings||{};if(typeof c.url!=='string')continue;const id=typeof c.clientId==='string'?c.clientId:row.id;cloudRows.set(id,row.id);remote.push({id,name:row.name,url:c.url})}
+const cached=loadWidgets(),migrationKey='widgets-cloud-schema-v2:'+user,backupKey='widgets-pre-migration:'+user;const firstSync=localStorage.getItem(migrationKey)!=='1';if(firstSync&&cached.length&&!localStorage.getItem(backupKey))localStorage.setItem(backupKey,JSON.stringify(cached));const pending=localStorage.getItem('widgets-dirty:'+user)==='1'||(firstSync&&cached.length>0);
 const items=pending?[...new Map([...remote,...cached].map(item=>[item.id,item])).values()]:remote;
-localStorage.setItem(window.widgetStorageKey,JSON.stringify(items));cloudReady=true;
+localStorage.setItem(window.widgetStorageKey,JSON.stringify(items));if(!pending)localStorage.setItem(migrationKey,'1');cloudReady=true;
 window.widgetCloudSave=items=>{if(cloudUser!==user)return;localStorage.setItem('widgets-dirty:'+user,'1');clearTimeout(cloudTimer);cloudStatus('Saving changes…');const snapshot=JSON.parse(JSON.stringify(items));cloudTimer=setTimeout(()=>{cloudQueue=cloudQueue.catch(()=>{}).then(()=>cloudSync(user,epoch,snapshot))},350)};
 cloudStatus('Cloud saving enabled.');cloudRefresh();if(pending)window.widgetCloudSave(items);
 }catch(e){if(epoch===cloudEpoch){cloudStatus('Cloud unavailable. Account cache only; reconnect to retry.');window.widgetCloudSave=()=>localStorage.setItem('widgets-dirty:'+user,'1')}}
@@ -130,9 +130,9 @@ cloudStatus('Cloud saving enabled.');cloudRefresh();if(pending)window.widgetClou
 window.addEventListener('online',()=>{if(!cloudUser||session?.user?.id!==cloudUser)return;if(!cloudReady){cloudConnect(cloudUser);return}if(localStorage.getItem('widgets-dirty:'+cloudUser)==='1')window.widgetCloudSave?.(loadWidgets())});
 async function cloudSync(user,epoch,items){
 if(epoch!==cloudEpoch||!cloudReady||session?.user?.id!==user)return;
-try{const keep=new Set();for(const item of items){if(epoch!==cloudEpoch||session?.user?.id!==user)return;keep.add(item.id);const id=cloudRows.get(item.id)||crypto.randomUUID();cloudRows.set(item.id,id);const type=new URL(item.url,location.href).searchParams.get('type')||'analog';const {error}=await db.from('saved_widgets').upsert({id,user_id:user,name:item.name,widget_type:type,config:{clientId:item.id,url:item.url},updated_at:new Date().toISOString()},{onConflict:'id'});if(error)throw error;cloudRows.set(item.id,id)}
+try{const keep=new Set();for(const item of items){if(epoch!==cloudEpoch||session?.user?.id!==user)return;keep.add(item.id);const id=cloudRows.get(item.id)||crypto.randomUUID();cloudRows.set(item.id,id);const type=new URL(item.url,location.href).searchParams.get('type')||'analog';const {error}=await db.from('saved_widgets').upsert({id,user_id:user,name:item.name,widget_type:type,settings:{clientId:item.id,url:item.url}},{onConflict:'id'});if(error)throw error;cloudRows.set(item.id,id)}
 for(const [clientId,id] of cloudRows){if(epoch!==cloudEpoch||session?.user?.id!==user)return;if(!keep.has(clientId)){const {error}=await db.from('saved_widgets').delete().eq('id',id).eq('user_id',user);if(error)throw error;cloudRows.delete(clientId)}}
-if(epoch===cloudEpoch){if(JSON.stringify(loadWidgets())===JSON.stringify(items)){localStorage.removeItem('widgets-dirty:'+user);cloudStatus('All changes saved to cloud.')}else cloudStatus('Saving newer changes…')}
+if(epoch===cloudEpoch){if(JSON.stringify(loadWidgets())===JSON.stringify(items)){localStorage.removeItem('widgets-dirty:'+user);localStorage.setItem('widgets-cloud-schema-v2:'+user,'1');cloudStatus('All changes saved to cloud.')}else cloudStatus('Saving newer changes…')}
 }catch(e){if(epoch===cloudEpoch)cloudStatus('Cloud sync failed. Changes retained on this device.')}
 }
 
