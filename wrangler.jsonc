@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "widget-studio",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-26",
+  "workers_dev": true,
+  "preview_urls": false,
+  "rules": [{"type": "Text", "globs": ["**/*.html"], "fallthrough": true}]
+}

@@ -12,10 +12,12 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/check-syntax.cjs
+      - run: node tests/private-worker.mjs
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node tests/widget-browser.cjs
   live:
+    if: github.ref == 'refs/heads/main'
     needs: browser
     runs-on: ubuntu-latest
     timeout-minutes: 15
