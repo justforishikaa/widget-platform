@@ -5,5 +5,9 @@
   "compatibility_date": "2026-12-26",
   "workers_dev": true,
   "preview_urls": false,
+  "ratelimits": [
+    {"name": "SESSION_RATE_LIMITER", "namespace_id": "2026123101", "simple": {"limit": 30, "period": 60}},
+    {"name": "PAGE_AUTH_RATE_LIMITER", "namespace_id": "2026123102", "simple": {"limit": 120, "period": 60}}
+  ],
   "rules": [{"type": "Text", "globs": ["**/*.html"], "fallthrough": true}]
 }

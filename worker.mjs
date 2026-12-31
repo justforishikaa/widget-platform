@@ -20,8 +20,25 @@ function getCookie(req) {
 function tokenAge(token) {
   try {const part=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');const claims=JSON.parse(atob(part));return Math.max(0,Math.min(3600,Math.floor(claims.exp-Date.now()/1000)));}catch{return 0;}
 }
+function validTokenShape(token) {
+  return !!token&&token.length<=3800&&/^[-_a-zA-Z0-9]+\.[-_a-zA-Z0-9]+\.[-_a-zA-Z0-9]+$/.test(token);
+}
+// Before authentication, a JWT claim is not trustworthy and an attacker can rotate tokens.
+// The edge-provided address is the only stable client identity available here. Do not use
+// client-supplied forwarding headers or store raw bearer tokens in the rate-limit counter.
+async function authRateStatus(req,limiter) {
+  const key='widget-studio:'+(req.headers.get('CF-Connecting-IP')?.trim()||'unknown-client');
+  try {
+    const result=await limiter.limit({key});
+    return result?.success===true?200:result?.success===false?429:503;
+  }catch{return 503;}
+}
+function rateResponse(status,head=false) {
+  const error=status===429?'Too many authentication requests. Please wait a minute and retry.':'Authentication temporarily unavailable. Please try again.';
+  return head?new Response(null,{status,headers:headers({'Retry-After':'60','Content-Type':'application/json; charset=utf-8'})}):json({error},status,{'Retry-After':'60'});
+}
 async function authorize(token,env) {
-  if(!token||token.length>3800||!/^[-_a-zA-Z0-9]+\.[-_a-zA-Z0-9]+\.[-_a-zA-Z0-9]+$/.test(token))return 401;
+  if(!validTokenShape(token))return 401;
   const allowed=new Set(String(env.AUTHORIZED_EMAILS||'').split(/[,\n]/).map(v=>v.trim().toLowerCase()).filter(Boolean));
   if(!allowed.size)return 403;
   try{
@@ -41,7 +58,7 @@ const $=s=>document.getElementById(s), status=t=>{$('status').textContent=t;};
 let busy=false,recovering=new URLSearchParams(location.hash.slice(1)).get('type')==='recovery';
 const showRecovery=()=>{recovering=true;$('normal').hidden=true;$('reset').hidden=false;status('Choose a new password.');};
 const redirectTo=location.origin+location.pathname;
-async function establish(session){if(!session||busy||recovering)return;busy=true;status('Verifying your account…');try{const r=await fetch('/__session',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});if(r.ok){const url=new URL(location.href);for(const k of ['code','error','error_code','error_description'])url.searchParams.delete(k);if(url.hash.includes('access_token=')||url.hash.includes('error=')||url.hash.includes('type=recovery'))url.hash='';history.replaceState(null,'',url);location.reload();return;}if(r.status===403){status('This account is not authorized. Sign in with an approved account.');await db.auth.signOut();}else if(r.status===401){status('Session expired. Please sign in again.');await db.auth.signOut();}else status('Authentication service is temporarily unavailable. Try again.');}catch{status('Unable to connect. Try again.');}finally{busy=false;}}
+async function establish(session){if(!session||busy||recovering)return;busy=true;status('Verifying your account…');try{const r=await fetch('/__session',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});if(r.ok){const url=new URL(location.href);for(const k of ['code','error','error_code','error_description'])url.searchParams.delete(k);if(url.hash.includes('access_token=')||url.hash.includes('error=')||url.hash.includes('type=recovery'))url.hash='';history.replaceState(null,'',url);location.reload();return;}if(r.status===403){status('This account is not authorized. Sign in with an approved account.');await db.auth.signOut();}else if(r.status===401){status('Session expired. Please sign in again.');await db.auth.signOut();}else if(r.status===429)status('Too many authentication requests. Please wait a minute and try again.');else status('Authentication service is temporarily unavailable. Try again.');}catch{status('Unable to connect. Try again.');}finally{busy=false;}}
 db.auth.onAuthStateChange((event,session)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')showRecovery();else if(session&&!recovering)establish(session);},0));
 if(recovering)showRecovery();
 db.auth.getSession().then(({data})=>{if(data.session&&!recovering)establish(data.session);});
@@ -58,6 +75,8 @@ export default {
       if(req.headers.get('Origin')!==url.origin)return json({error:'Forbidden'},403);
       if(req.method==='DELETE')return new Response(null,{status:204,headers:headers({'Set-Cookie':cookie()})});
       if(req.method!=='POST')return json({error:'Method not allowed'},405);
+      const rate=await authRateStatus(req,env.SESSION_RATE_LIMITER);
+      if(rate!==200)return rateResponse(rate);
       const token=(req.headers.get('Authorization')||'').replace(/^Bearer /,'');
       const result=await authorize(token,env);
       if(result!==200)return json({error:result===503?'Unavailable':'Not authorized'},result,{'Set-Cookie':cookie()});
@@ -65,7 +84,14 @@ export default {
     }
     if(!['/','/index.html','/widget-platform/'].includes(url.pathname))return new Response('Not found',{status:404,headers:headers()});
     if(!['GET','HEAD'].includes(req.method))return new Response('Method not allowed',{status:405,headers:headers()});
-    const result=await authorize(getCookie(req),env);
+    const token=getCookie(req);
+    // Forged cookie-shaped tokens can also reach upstream auth on page routes. Keep a
+    // separate, more generous budget for page loads; public gates never consume it.
+    if(validTokenShape(token)){
+      const rate=await authRateStatus(req,env.PAGE_AUTH_RATE_LIMITER);
+      if(rate!==200)return rateResponse(rate,req.method==='HEAD');
+    }
+    const result=await authorize(token,env);
     if(result===200&&privateEditor)return html(req.method==='HEAD'?null:privateEditor);
     if(result===200&&!privateEditor)return json({error:'Editor not available'},503);
     if(result===503)return html(req.method==='HEAD'?null:login,503);
